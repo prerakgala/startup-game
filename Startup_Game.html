@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>E-Cell Builder</title>
+
+<style>
+body{font-family:Arial;display:flex;background:#0f172a;color:white;padding:20px}
+#game{flex:1;text-align:center}
+
+#grid{
+ display:grid;
+ grid-template-columns:repeat(4,110px);
+ gap:18px;
+ justify-content:center;
+ margin-top:20px;
+}
+
+.cell{
+ width:110px;height:110px;border-radius:14px;
+ display:flex;align-items:center;justify-content:center;
+ text-align:center;font-size:13px;font-weight:bold;
+ cursor:pointer;line-height:1.2;
+ transition:.2s;
+}
+.cell:hover{transform:scale(1.05)}
+.drag-over{outline:2px dashed cyan}
+.glow{box-shadow:0 0 15px #22c55e; transform:scale(1.15)}
+
+/* COLORS */
+.team{background:linear-gradient(145deg,#60a5fa,#2563eb)}
+.money{background:linear-gradient(145deg,#4ade80,#15803d)}
+.newspaper{background:#94a3b8}
+.email{background:#38bdf8}
+.social{background:#c084fc}
+.outreach{background:#fbbf24}
+.audience{background:#f87171}
+.large{background:#ef4444}
+.network{background:#22c55e}
+.data{background:#14b8a6}
+.event{background:#eab308}
+
+/* SIDEBAR */
+#sidebar{width:260px;margin-left:20px}
+
+/* POWER */
+.power{
+ background:#1e293b;padding:10px;margin-bottom:10px;border-radius:8px;
+ cursor:pointer;
+}
+.power.active{outline:2px solid cyan}
+
+/* HINT */
+#smartHint{
+ background:#1e293b;
+ border-left:3px solid #22c55e;
+ padding:8px;
+ font-size:11px;
+ border-radius:6px;
+ min-height:40px;
+ margin-bottom:10px;
+}
+
+/* GOALS */
+.goalItem{padding:6px;margin:3px 0;border-radius:6px;font-size:13px}
+.done{background:#14532d}
+.current{background:#1e40af}
+.pending{opacity:0.5}
+
+/* PROGRESS */
+#progressWrap{width:80%;margin:10px auto;border:2px solid white;border-radius:12px;position:relative}
+#progressFill{height:14px;width:0%;background:#22c55e;transition:.4s}
+#progressText{position:absolute;right:8px;top:-22px;font-size:12px}
+
+/* BADGES */
+.badge{background:#334155;padding:6px;margin-top:6px;border-radius:6px}
+
+#footer{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);font-size:11px;opacity:0.6}
+</style>
+</head>
+
+<body>
+
+<div id="game">
+<h2>🚀 E-Cell Builder</h2>
+
+<div id="goalTracker"></div>
+
+<div id="progressWrap">
+ <div id="progressFill"></div>
+ <div id="progressText">0/7</div>
+</div>
+
+<div id="grid"></div>
+</div>
+
+<div id="sidebar">
+
+<h3>💡 Hint</h3>
+<div id="smartHint"></div>
+
+<h3>⚡ Power-ups</h3>
+<div id="ai" class="power" onclick="selectPower('ai')"></div>
+<div id="director" class="power" onclick="selectPower('director')"></div>
+<div id="brand" class="power" onclick="selectPower('brand')"></div>
+<div id="partnership" class="power" onclick="selectPower('partnership')"></div>
+
+<h3>🏅 Recognition</h3>
+<div id="badges"></div>
+
+</div>
+
+<div id="footer">
+PS: Game created on ChatGPT free version by Prerak Gala
+</div>
+
+<script>
+let grid=[],selected=null,goalIndex=0,activePower=null,gameOver=false,failedAttempts=0;
+
+let powers={ai:10,director:5,brand:5,partnership:5};
+let recognition={event:false,leader:false,community:false};
+
+const goals=[
+"Build Chairperson","Reach ₹8K","Create Outreach",
+"Build Audience","Build Networking Platform","Build Data Platform","Host Event"
+];
+
+const goalHints=[
+"Merge Interns → build 👑 Chairperson (16 interns total)",
+"Merge money: ₹2K → ₹4K → ₹8K",
+"2 same channels → Outreach",
+"2 Outreach → Audience",
+"2 Audience → Large → 2 Large → Networking",
+"Database → Excel Sheet → Data Platform",
+"1x Chairperson + 1x Audience + ₹16K → Event"
+];
+
+const teamNames={1:"👶 Intern",2:"🧑‍💻 Member",4:"🧠 Core",8:"🎯 Vice Chair",16:"👑 Chair"};
+const moneyNames={1:"₹2K",2:"₹4K",4:"₹8K",8:"₹16K"};
+
+function randomItem(){
+ let r=Math.random();
+ if(r<0.25)return{type:"team",level:1};
+ if(r<0.45)return{type:"money",level:1};
+ if(r<0.6)return{type:"newspaper",level:1};
+ if(r<0.75)return{type:"email",level:1};
+ if(r<0.9)return{type:"social",level:1};
+ return{type:"data",level:1};
+}
+
+function label(i){
+ if(i.type==="team")return teamNames[i.level];
+ if(i.type==="money")return "💰 "+moneyNames[i.level];
+ if(i.type==="newspaper")return "📰 Newspaper";
+ if(i.type==="email")return "📧 Email";
+ if(i.type==="social")return "📱 Social Media";
+ if(i.type==="outreach")return "📢 Outreach";
+ if(i.type==="audience")return "👥 Audience";
+ if(i.type==="large")return "👨‍👩‍👧 Large Audience";
+ if(i.type==="network")return "🌐 Networking Platform";
+ if(i.type==="data"&&i.level===1)return "🗄️ Database";
+ if(i.type==="data"&&i.level===2)return "📊 Excel Sheet";
+ if(i.type==="data"&&i.level===4)return "🧠 Data Platform";
+ if(i.type==="event")return "🎤 Event";
+}
+
+function render(){
+ let g=document.getElementById("grid");g.innerHTML="";
+ grid.forEach((it,i)=>{
+  let d=document.createElement("div");
+  d.className="cell "+it.type;
+  d.innerHTML=label(it);
+
+  if(!gameOver){
+    d.draggable=true;
+    d.onclick=()=>clickCell(i);
+    d.ondragstart=e=>e.dataTransfer.setData("i",i);
+    d.ondrop=e=>{e.preventDefault();handleMerge(e.dataTransfer.getData("i"),i);}
+    d.ondragover=e=>e.preventDefault();
+  }
+
+  g.appendChild(d);
+ });
+
+ document.getElementById("progressFill").style.width=(goalIndex/goals.length*100)+"%";
+ document.getElementById("progressText").innerText=goalIndex+"/"+goals.length;
+
+ renderGoals();
+ renderSmartHint();
+ renderBadges();
+ updatePowersUI();
+}
+
+function renderGoals(){
+ let g=document.getElementById("goalTracker");
+ if(gameOver){g.innerHTML="🎉 End Game – Successful";return;}
+ g.innerHTML="";
+ goals.forEach((goal,i)=>{
+  let d=document.createElement("div");
+  d.className="goalItem "+(i<goalIndex?"done":i===goalIndex?"current":"pending");
+  d.innerHTML=(i<goalIndex?"📌 ":"👉 ")+goal;
+  g.appendChild(d);
+ });
+}
+
+function renderSmartHint(){
+ let h=document.getElementById("smartHint");
+ if(gameOver){h.innerHTML="";return;}
+ if(failedAttempts>=2)h.innerHTML=goalHints[goalIndex];
+ else h.innerHTML="";
+}
+
+function renderBadges(){
+ let b=document.getElementById("badges");b.innerHTML="";
+ if(recognition.leader)b.innerHTML+='<div class="badge">👑 Leadership</div>';
+ if(recognition.event)b.innerHTML+='<div class="badge">🎤 Event Manager</div>';
+ if(recognition.community)b.innerHTML+='<div class="badge">🌐 Community Builder</div>';
+}
+
+function updatePowersUI(){
+ ["ai","director","brand","partnership"].forEach(p=>{
+  let el=document.getElementById(p);
+  el.innerText=p.toUpperCase()+" ("+powers[p]+")";
+  el.classList.toggle("active",activePower===p);
+ });
+}
+
+function selectPower(p){
+ if(gameOver)return;
+ if(activePower===p)activePower=null;
+ else if(powers[p]>0)activePower=p;
+ render();
+}
+
+function clickCell(i){
+ if(gameOver)return;
+
+ if(activePower){
+  applyPower(grid[i]);
+  return;
+ }
+
+ if(selected===null){selected=i;return;}
+ handleMerge(selected,i);selected=null;
+}
+
+function applyPower(item){
+ if(activePower==="ai"&&(item.type==="team"||item.type==="outreach"))item.level*=2;
+ else if(activePower==="director"){item.type="team";item.level=8;}
+ else if(activePower==="brand"&&item.type==="outreach"){item.type="audience";}
+ else if(activePower==="partnership")item.level*=4;
+ else return;
+
+ powers[activePower]--;
+ activePower=null;
+ checkGoal();
+ render();
+}
+
+function handleMerge(a,b){
+ let prev=goalIndex;
+ let A=grid[a],B=grid[b];
+
+ // EVENT (STRICT)
+ if(A.type==="team"&&A.level===16&&B.type==="audience"){
+  let m=grid.findIndex(i=>i.type==="money"&&i.level===8);
+  if(m!==-1){
+   [a,b,m].forEach(i=>{
+    document.querySelectorAll(".cell")[i].classList.add("glow");
+    setTimeout(()=>document.querySelectorAll(".cell")[i].classList.remove("glow"),400);
+   });
+
+   setTimeout(()=>{
+    grid[a]=randomItem();
+    grid[b]={type:"event",level:1};
+    grid[m]=randomItem();
+    recognition.event=true;
+    checkGoal();render();
+   },300);
+   return;
+  }
+ }
+
+ // MERGES
+ else if(A.type==="newspaper"&&B.type==="newspaper"){B.type="outreach";grid[a]=randomItem();}
+ else if(A.type==="email"&&B.type==="email"){B.type="outreach";grid[a]=randomItem();}
+ else if(A.type==="social"&&B.type==="social"){B.type="outreach";grid[a]=randomItem();}
+ else if(A.type==="outreach"&&B.type==="outreach"){B.type="audience";grid[a]=randomItem();}
+ else if(A.type==="audience"&&B.type==="audience"){B.type="large";grid[a]=randomItem();}
+ else if(A.type==="large"&&B.type==="large"){B.type="network";grid[a]=randomItem();}
+ else if(A.type==="network"&&B.type==="network"){B.type="network";grid[a]=randomItem();recognition.community=true;}
+ else if(A.type==="data"&&B.type==="data"&&A.level===B.level){B.level*=2;grid[a]=randomItem();}
+ else if(A.type===B.type&&A.level===B.level){
+  B.level*=2;
+  grid[a]=randomItem();
+  if(B.type==="team"&&B.level===16)recognition.leader=true;
+ }
+
+ checkGoal();
+
+ if(prev===goalIndex)failedAttempts++;
+ else failedAttempts=0;
+
+ render();
+}
+
+function checkGoal(){
+ if(goalIndex===0&&grid.some(i=>i.type==="team"&&i.level===16))goalIndex++;
+ else if(goalIndex===1&&grid.some(i=>i.type==="money"&&i.level>=4))goalIndex++;
+ else if(goalIndex===2&&grid.some(i=>i.type==="outreach"))goalIndex++;
+ else if(goalIndex===3&&grid.some(i=>i.type==="audience"))goalIndex++;
+ else if(goalIndex===4&&grid.some(i=>i.type==="network"))goalIndex++;
+ else if(goalIndex===5&&grid.some(i=>i.type==="data"&&i.level===4))goalIndex++;
+ else if(goalIndex===6&&grid.some(i=>i.type==="event")){goalIndex++;gameOver=true;}
+}
+
+function init(){
+ for(let i=0;i<16;i++)grid.push(randomItem());
+ render();
+}
+init();
+</script>
+
+</body>
+</html>
